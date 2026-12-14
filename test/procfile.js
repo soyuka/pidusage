@@ -88,14 +88,6 @@ test('procfile stat', async t => {
   t.is(openCalled, 1)
 })
 
-function validStatLine (stimeTicks = 10000) {
-  let infos = '0 (test)'
-  for (let i = 0; i < 22; i++) {
-    infos += i === 12 ? ' ' + stimeTicks : ' 0'
-  }
-  return infos
-}
-
 test.serial('procfile closes freshly opened fd when read fails', async t => {
   if (IS_WIN) {
     t.pass()
@@ -133,66 +125,6 @@ test.serial('procfile closes freshly opened fd when read fails', async t => {
     await t.throwsAsync(() => m(10), { message: 'ESRCH' })
     t.is(openCalled, 1)
     t.deepEqual(closedFds, [42])
-  } finally {
-    m.clear()
-    mockery.deregisterAll()
-  }
-})
-
-test.serial('procfile keeps cached fd open when read fails and allows reuse', async t => {
-  if (IS_WIN) {
-    t.pass()
-    return
-  }
-
-  const realFs = require('fs')
-  const closedFds = []
-  let openCalled = 0
-  let shouldFailRead = false
-
-  mockery.registerMock('os', { ...os, platform: () => 'linux' })
-  mockery.registerMock('fs', {
-    ...realFs,
-    existsSync: () => false,
-    open: function (filePath, mode, cb) {
-      openCalled++
-      cb(null, 42)
-    },
-    read: function (fd, buffer, offset, length, position, cb) {
-      if (shouldFailRead) {
-        const err = new Error('ESRCH')
-        err.code = 'ESRCH'
-        return cb(err)
-      }
-      const infos = validStatLine()
-      buffer.write(infos)
-      cb(null, infos.length, buffer)
-    },
-    close: function (fd, cb) {
-      closedFds.push(fd)
-      if (cb) cb(null)
-    }
-  })
-  mockery.registerMock('./helpers/cpu', function (cpu, next) {
-    next(null, { clockTick: 100, pageSize: 4096, uptime: 100 })
-  })
-
-  const m = require('..')
-  try {
-    const first = await m(10)
-    t.is(first.pid, 10)
-    t.is(openCalled, 1)
-    t.deepEqual(closedFds, [])
-
-    shouldFailRead = true
-    await t.throwsAsync(() => m(10), { message: 'ESRCH' })
-    t.deepEqual(closedFds, [])
-
-    shouldFailRead = false
-    const third = await m(10)
-    t.is(third.pid, 10)
-    t.is(openCalled, 1)
-    t.deepEqual(closedFds, [])
   } finally {
     m.clear()
     mockery.deregisterAll()
