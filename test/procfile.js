@@ -87,3 +87,46 @@ test('procfile stat', async t => {
   stat = await m(10)
   t.is(openCalled, 1)
 })
+
+test.serial('procfile closes freshly opened fd when read fails', async t => {
+  if (IS_WIN) {
+    t.pass()
+    return
+  }
+
+  const realFs = require('fs')
+  const closedFds = []
+  let openCalled = 0
+
+  mockery.registerMock('os', { ...os, platform: () => 'linux' })
+  mockery.registerMock('fs', {
+    ...realFs,
+    existsSync: () => false,
+    open: function (filePath, mode, cb) {
+      openCalled++
+      cb(null, 42)
+    },
+    read: function (fd, buffer, offset, length, position, cb) {
+      const err = new Error('ESRCH')
+      err.code = 'ESRCH'
+      cb(err)
+    },
+    close: function (fd, cb) {
+      closedFds.push(fd)
+      if (cb) cb(null)
+    }
+  })
+  mockery.registerMock('./helpers/cpu', function (cpu, next) {
+    next(null, { clockTick: 100, pageSize: 4096, uptime: 100 })
+  })
+
+  const m = require('..')
+  try {
+    await t.throwsAsync(() => m(10), { message: 'ESRCH' })
+    t.is(openCalled, 1)
+    t.deepEqual(closedFds, [42])
+  } finally {
+    m.clear()
+    mockery.deregisterAll()
+  }
+})
