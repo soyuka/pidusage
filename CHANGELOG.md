@@ -1,3 +1,7 @@
+### 4.1.2
+
+- gwmi: fix `memory` being `NaN` when the console is too narrow for the `format-table` output (#196)
+
 ### 4.1.0
 
 - gwmi: invoke powershell with `-NoProfile -NonInteractive` so stats polling no longer executes user profile scripts
