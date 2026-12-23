@@ -59,12 +59,40 @@ test.serial('should spawn powershell without the user profile', async t => {
       call.args[call.args.length - 1],
       "gwmi win32_process -Filter 'ProcessId=777' | select " +
       'CreationDate,KernelModeTime,ParentProcessId,ProcessId,UserModeTime,WorkingSetSize' +
-      ' | format-table'
+      ' | format-table | Out-String -Width 4096'
     )
     // the command is a single argument, it must not be reassembled by a shell
     t.is(call.options.shell, undefined, 'no shell option')
     t.is(call.options.windowsVerbatimArguments, undefined, 'no verbatim arguments')
   })
+
+  mockery.deregisterMock('child_process')
+})
+
+test.serial('should not let the console width truncate the table', async t => {
+  const stdout = '' +
+    'Active code page: 936' + os.EOL +
+    '' + os.EOL +
+    '' + os.EOL +
+    'CreationDate               KernelModeTime  ParentProcessId  ProcessId  UserModeTime  WorkingSetSize' + os.EOL +
+    '------------               -----------     -----------     ------------   --------  --------' + os.EOL +
+    '20150329221650.080654+060  153750000       0                777        8556250000    110821376'
+
+  let command
+
+  mockery.registerMock('child_process', {
+    spawn: (cmd, args) => {
+      command = args[args.length - 1]
+      return mocks.spawn(stdout, '', null, 0, null)
+    }
+  })
+
+  const gwmi = require('../lib/gwmi')
+
+  await promisify(gwmi)([777], { maxage: 1000 })
+
+  // format-table drops the columns that do not fit in the console width
+  t.true(command.endsWith(' | format-table | Out-String -Width 4096'), command)
 
   mockery.deregisterMock('child_process')
 })
