@@ -1,6 +1,7 @@
 ### 4.1.2
 
 - gwmi: fix `memory` being `NaN` when the console is too narrow for the `format-table` output (#196)
+- wmic, gwmi: compute `cpu` from fractions of a second, polling every second reported 66% to 138% for a process using one full core
 
 ### 4.1.0
 

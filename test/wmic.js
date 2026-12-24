@@ -26,6 +26,38 @@ test.after(() => {
   mockdate.reset()
 })
 
+test.serial('should compute the cpu usage from fractions of a second', async t => {
+  const getUptime = os.uptime
+  let uptime = 100
+  let userTime = 0
+  os.uptime = () => uptime
+
+  mockery.registerMock('child_process', {
+    spawn: () => {
+      // a process that keeps one core busy, sampled every 0.6 seconds
+      uptime += 0.6
+      userTime += 6000000
+      const stdout = '' +
+        'CreationDate               KernelModeTime  ParentProcessId  ProcessId  UserModeTime  WorkingSetSize' + os.EOL +
+        '20150329221650.080654+060  0               0                778        ' + userTime + '    110821376'
+
+      return mocks.spawn(stdout, '', null, 0, null)
+    }
+  })
+
+  const wmic = require('../lib/wmic')
+
+  try {
+    for (let i = 0; i < 5; i++) {
+      const result = await promisify(wmic)([778], { maxage: 1000 })
+      t.is(Math.round(result[778].cpu), 100)
+    }
+  } finally {
+    os.uptime = getUptime
+    mockery.deregisterMock('child_process')
+  }
+})
+
 test('should parse wmic output on Windows', async t => {
   const stdout = '' +
     'CreationDate               KernelModeTime  ParentProcessId  ProcessId  UserModeTime  WorkingSetSize' + os.EOL +
