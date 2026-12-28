@@ -89,6 +89,17 @@ test('should work with an array of pids', async t => {
   m.clear()
 })
 
+test.serial('should preserve the requested pids when the caller changes the input array', async t => {
+  const pid = process.pid
+  const pids = [pid]
+  const result = m(pids)
+  pids.length = 0
+  const stats = await result
+  t.deepEqual(Object.keys(stats), [String(pid)])
+  t.is(stats[pid].pid, pid)
+  m.clear()
+})
+
 test('should throw an error if no pid is provided', async t => {
   const err = await t.throwsAsync(() => m([]))
   t.is(err.message, 'You must provide at least one pid')
